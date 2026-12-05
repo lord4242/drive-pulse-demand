@@ -37,4 +37,23 @@ describe('DRIVE PULSE Demand API', () => {
       error: 'explicit_data_sharing_consent_required',
     });
   });
+
+  it('rejects movement samples without explicit consent', async () => {
+    const request = new IncomingRequest('http://example.com/api/v1/movement', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        driverId: 'test-driver-install-id',
+        latitude: 41.0082,
+        longitude: 28.9784,
+      }),
+    });
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(request, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      error: 'explicit_movement_consent_required',
+    });
+  });
 });
