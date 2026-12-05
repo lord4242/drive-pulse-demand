@@ -1,3 +1,12 @@
-DROP TABLE IF EXISTS Customers;
-CREATE TABLE IF NOT EXISTS Customers (CustomerId INTEGER PRIMARY KEY, CompanyName TEXT, ContactName TEXT);
-INSERT INTO Customers (CustomerID, CompanyName, ContactName) VALUES (1, 'Alfreds Futterkiste', 'Maria Anders'), (4, 'Around the Horn', 'Thomas Hardy'), (11, 'Bs Beverages', 'Victoria Ashworth'), (13, 'Bs Beverages', 'Random Name');
+CREATE TABLE IF NOT EXISTS observations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  participant_hash TEXT NOT NULL,
+  cell_id TEXT NOT NULL,
+  center_lat REAL NOT NULL,
+  center_lon REAL NOT NULL,
+  event_type TEXT NOT NULL CHECK (event_type IN ('pickup_request', 'accepted_call', 'trip_start')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_observations_time ON observations(created_at);
+CREATE INDEX IF NOT EXISTS idx_observations_cell_time ON observations(cell_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_observations_participant_time ON observations(participant_hash, created_at);
