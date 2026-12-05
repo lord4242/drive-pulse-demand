@@ -1,19 +1,81 @@
-export default {
-  async fetch(request, env): Promise<Response> {
-    const { pathname } = new URL(request.url);
+interface Env { DB: D1Database; }
 
-    if (pathname === "/api/beverages") {
-      // If you did not use `DB` as your binding name, change it here
-      const { results } = await env.DB.prepare(
-        "SELECT * FROM Customers WHERE CompanyName = ?"
-      )
-        .bind("Bs Beverages")
-        .all();
-      return Response.json(results);
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Cache-Control": "no-store",
+};
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+
+function cellFor(lat: number, lon: number) {
+  const size = 0.005;
+  const south = Math.floor(lat / size) * size;
+  const west = Math.floor(lon / size) * size;
+  return {
+    id: `${south.toFixed(3)}:${west.toFixed(3)}`,
+    lat: Number((south + size / 2).toFixed(5)),
+    lon: Number((west + size / 2).toFixed(5)),
+  };
+}
+async function hashId(id: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    if (url.pathname === "/" || url.pathname === "/health") {
+      try {
+        await env.DB.prepare("SELECT 1").first();
+        return json({ service: "DRIVE PULSE Demand API", status: "ok", database: "connected", version: 1 });
+      } catch {
+        return json({ service: "DRIVE PULSE Demand API", status: "error", database: "unavailable" }, 503);
+      }
     }
 
-    return new Response(
-      "Call /api/beverages to see everyone who works at Bs Beverages"
-    );
+    if (url.pathname === "/api/v1/observations" && request.method === "POST") {
+      let body: any;
+      try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+      if (body?.consent !== true) return json({ error: "explicit_data_sharing_consent_required" }, 403);
+      const driverId = typeof body.driverId === "string" ? body.driverId.trim() : "";
+      const eventType = body.eventType;
+      const lat = body.latitude;
+      const lon = body.longitude;
+      const allowed = ["pickup_request", "accepted_call", "trip_start"];
+      if (driverId.length < 16 || driverId.length > 128) return json({ error: "invalid_pseudonymous_driver_id" }, 400);
+      if (!allowed.includes(eventType)) return json({ error: "invalid_event_type" }, 400);
+      if (typeof lat !== "number" || !Number.isFinite(lat) || typeof lon !== "number" || !Number.isFinite(lon)) return json({ error: "invalid_coordinates" }, 400);
+      // Broad Istanbul service boundary; only rounded grid coordinates are retained.
+      if (lat < 40.0 || lat > 42.0 || lon < 27.0 || lon > 30.0) return json({ error: "outside_supported_area" }, 400);
+      try {
+        const pid = await hashId(driverId);
+        const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM observations WHERE participant_hash = ? AND created_at >= datetime('now', '-1 day')").bind(pid).first<{n:number}>();
+        if ((recent?.n ?? 0) >= 50) return json({ error: "daily_limit_reached" }, 429);
+        const cell = cellFor(lat, lon);
+        await env.DB.prepare("INSERT INTO observations (participant_hash, cell_id, center_lat, center_lon, event_type, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
+          .bind(pid, cell.id, cell.lat, cell.lon, eventType).run();
+        await env.DB.prepare("DELETE FROM observations WHERE created_at < datetime('now', '-30 days')").run();
+        return json({ ok: true, stored: "approximate_grid_cell", gridMetersApprox: 500 }, 201);
+      } catch {
+        return json({ error: "database_write_failed" }, 503);
+      }
+    }
+
+    if (url.pathname === "/api/v1/heatmap" && request.method === "GET") {
+      const hours = Math.min(168, Math.max(1, Number(url.searchParams.get("hours")) || 24));
+      try {
+        const rows = await env.DB.prepare(
+          "SELECT cell_id, center_lat AS latitude, center_lon AS longitude, COUNT(*) AS observations, COUNT(DISTINCT participant_hash) AS drivers, MAX(created_at) AS last_seen FROM observations WHERE created_at >= datetime('now', ?) GROUP BY cell_id HAVING COUNT(DISTINCT participant_hash) >= 3 ORDER BY drivers DESC LIMIT 1000"
+        ).bind(`-${hours} hours`).all();
+        return json({ ok: true, source: "DRIVE_PULSE_contributed_observations", hours, minimumDriversPerCell: 3, cells: rows.results ?? [] });
+      } catch {
+        return json({ error: "database_read_failed" }, 503);
+      }
+    }
+    return json({ error: "not_found" }, 404);
   },
 } satisfies ExportedHandler<Env>;
