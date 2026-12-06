@@ -12,7 +12,7 @@ Movement POST JSON:
 {"consent":true,"driverId":"random-install-id-minimum-16","latitude":41.0082,"longitude":28.9784}
 ```
 
-The mobile app sends at most one sample per driver every 3 minutes, and the Worker enforces the same interval plus a 100-sample daily cap. Coordinates are rounded to approximately 500 m cells before storage. Raw coordinates and supplied driver ID are not stored; a SHA-256 pseudonymous identifier is used for distinct-contributor counting. Samples older than 30 days are deleted during successful writes. Cells with fewer than 3 distinct contributors are suppressed.
+The mobile app sends at most one sample per driver every 3 minutes, and the Worker enforces the same interval plus a 100-sample daily cap. Coordinates are rounded to approximately 500 m cells before storage. Raw coordinates and supplied driver ID are not stored; a SHA-256 pseudonymous identifier is used for distinct-contributor counting. Samples older than 30 days are deleted during successful writes. Cells with fewer than 3 distinct contributors in the requested time window are suppressed. The heatmap returns both the distinct-driver count and a recency-weighted driver score; each driver's latest sample in a cell decays with a 6-hour half-life, so older movement gradually contributes less to color intensity.
 
 **Interpretation:** this heatmap represents participating drivers' movement concentration, not verified passenger requests or guaranteed customer demand. Do not describe it as confirmed passenger demand.
 
