@@ -134,10 +134,11 @@ export default {
           source: "DRIVE_PULSE_aggregated_driver_movement",
           hours,
           minimumDriversPerCell: 3,
-          decayHalfLifeHours: 6,
+          decayStepHours: 6,
           cells: rows.results ?? [],
         });
-      } catch {
+      } catch (error) {
+        console.error("heatmap_query_failed", error);
         return json({ error: "database_read_failed" }, 503);
       }
     }
