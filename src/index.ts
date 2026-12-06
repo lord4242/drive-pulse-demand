@@ -117,9 +117,9 @@ export default {
              ROUND(SUM(
                CASE
                  WHEN last_seen >= datetime('now', '-6 hours') THEN 1.0
-                 WHEN last_seen >= datetime('now', '-12 hours') THEN 0.75
-                 WHEN last_seen >= datetime('now', '-18 hours') THEN 0.50
-                 ELSE 0.25
+                 WHEN last_seen >= datetime('now', '-12 hours') THEN 0.50
+                 WHEN last_seen >= datetime('now', '-18 hours') THEN 0.25
+                 ELSE 0.125
                END
              ), 2) AS weighted_drivers,
              MAX(last_seen) AS last_seen
