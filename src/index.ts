@@ -103,8 +103,7 @@ export default {
                MAX(center_lon) AS longitude,
                participant_hash,
                COUNT(*) AS samples,
-               MAX(created_at) AS last_seen,
-               (julianday('now') - julianday(MAX(created_at))) * 24.0 AS age_hours
+               MAX(created_at) AS last_seen
              FROM movement_samples
              WHERE created_at >= datetime('now', ?)
              GROUP BY cell_id, participant_hash
@@ -117,11 +116,10 @@ export default {
              SUM(samples) AS observations,
              ROUND(SUM(
                CASE
-                 WHEN age_hours < 6 THEN 1.0 - (age_hours * 0.5 / 6.0)
-                 WHEN age_hours < 12 THEN 0.5 - ((age_hours - 6.0) * 0.25 / 6.0)
-                 WHEN age_hours < 18 THEN 0.25 - ((age_hours - 12.0) * 0.125 / 6.0)
-                 WHEN age_hours < 24 THEN 0.125 - ((age_hours - 18.0) * 0.125 / 6.0)
-                 ELSE 0.0
+                 WHEN last_seen >= datetime('now', '-6 hours') THEN 1.0
+                 WHEN last_seen >= datetime('now', '-12 hours') THEN 0.75
+                 WHEN last_seen >= datetime('now', '-18 hours') THEN 0.50
+                 ELSE 0.25
                END
              ), 2) AS weighted_drivers,
              MAX(last_seen) AS last_seen
