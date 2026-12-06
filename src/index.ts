@@ -96,9 +96,41 @@ export default {
       const hours = Math.min(168, Math.max(1, Number(url.searchParams.get("hours")) || 24));
       try {
         const rows = await env.DB.prepare(
-          "SELECT cell_id, center_lat AS latitude, center_lon AS longitude, COUNT(*) AS observations, COUNT(DISTINCT participant_hash) AS drivers, MAX(created_at) AS last_seen FROM movement_samples WHERE created_at >= datetime('now', ?) GROUP BY cell_id HAVING COUNT(DISTINCT participant_hash) >= 3 ORDER BY drivers DESC LIMIT 1000"
+          `WITH latest_per_driver AS (
+             SELECT
+               cell_id,
+               MAX(center_lat) AS latitude,
+               MAX(center_lon) AS longitude,
+               participant_hash,
+               MAX(created_at) AS last_seen
+             FROM movement_samples
+             WHERE created_at >= datetime('now', ?)
+             GROUP BY cell_id, participant_hash
+           )
+           SELECT
+             cell_id,
+             latitude,
+             longitude,
+             COUNT(*) AS drivers,
+             ROUND(SUM(POWER(
+               0.5,
+               MAX(0.0, (julianday('now') - julianday(last_seen)) * 24.0) / 6.0
+             )), 2) AS weighted_drivers,
+             MAX(last_seen) AS last_seen
+           FROM latest_per_driver
+           GROUP BY cell_id
+           HAVING COUNT(*) >= 3
+           ORDER BY weighted_drivers DESC
+           LIMIT 1000`
         ).bind(`-${hours} hours`).all();
-        return json({ ok: true, source: "DRIVE_PULSE_aggregated_driver_movement", hours, minimumDriversPerCell: 3, cells: rows.results ?? [] });
+        return json({
+          ok: true,
+          source: "DRIVE_PULSE_aggregated_driver_movement",
+          hours,
+          minimumDriversPerCell: 3,
+          decayHalfLifeHours: 6,
+          cells: rows.results ?? [],
+        });
       } catch {
         return json({ error: "database_read_failed" }, 503);
       }
