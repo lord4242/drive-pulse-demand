@@ -126,7 +126,7 @@ describe('DRIVE PULSE Demand API', () => {
     expect(count?.n).toBe(1);
   });
 
-  it('aggregates distinct drivers and applies a six-hour half-life', async () => {
+  it('aggregates distinct drivers and applies six-hour decay steps', async () => {
     await env.DB.prepare(`
       CREATE TABLE IF NOT EXISTS movement_samples (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -155,10 +155,10 @@ describe('DRIVE PULSE Demand API', () => {
     );
     expect(response.status).toBe(200);
     const body = await response.json() as {
-      decayHalfLifeHours: number;
+      decayStepHours: number;
       cells: Array<{ drivers: number; observations: number; weighted_drivers: number }>;
     };
-    expect(body.decayHalfLifeHours).toBe(6);
+    expect(body.decayStepHours).toBe(6);
     expect(body.cells).toHaveLength(1);
     expect(body.cells[0].drivers).toBe(6);
     expect(body.cells[0].observations).toBe(6);
