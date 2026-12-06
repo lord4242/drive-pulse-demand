@@ -102,6 +102,7 @@ export default {
                MAX(center_lat) AS latitude,
                MAX(center_lon) AS longitude,
                participant_hash,
+               COUNT(*) AS samples,
                MAX(created_at) AS last_seen
              FROM movement_samples
              WHERE created_at >= datetime('now', ?)
@@ -112,6 +113,7 @@ export default {
              latitude,
              longitude,
              COUNT(*) AS drivers,
+             SUM(samples) AS observations,
              ROUND(SUM(POWER(
                0.5,
                MAX(0.0, (julianday('now') - julianday(last_seen)) * 24.0) / 6.0
