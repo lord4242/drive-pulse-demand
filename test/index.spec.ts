@@ -56,4 +56,70 @@ describe('DRIVE PULSE Demand API', () => {
       error: 'explicit_movement_consent_required',
     });
   });
+  it('aggregates distinct drivers and applies a six-hour half-life', async () => {
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS movement_samples (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        participant_hash TEXT NOT NULL,
+        cell_id TEXT NOT NULL,
+        center_lat REAL NOT NULL,
+        center_lon REAL NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `).run();
+    await env.DB.prepare('DELETE FROM movement_samples').run();
+
+    for (let i = 0; i < 3; i++) {
+      await env.DB.prepare(
+        "INSERT INTO movement_samples (participant_hash, cell_id, center_lat, center_lon, created_at) VALUES (?, '41.005:28.975', 41.0075, 28.9775, datetime('now', '-12 hours'))"
+      ).bind(`old-driver-${i}`).run();
+      await env.DB.prepare(
+        "INSERT INTO movement_samples (participant_hash, cell_id, center_lat, center_lon, created_at) VALUES (?, '41.005:28.975', 41.0075, 28.9775, datetime('now'))"
+      ).bind(`new-driver-${i}`).run();
+    }
+
+    const response = await worker.fetch(
+      new IncomingRequest('http://example.com/api/v1/heatmap?hours=24'),
+      env,
+      createExecutionContext(),
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      decayHalfLifeHours: number;
+      cells: Array<{ drivers: number; weighted_drivers: number }>;
+    };
+    expect(body.decayHalfLifeHours).toBe(6);
+    expect(body.cells).toHaveLength(1);
+    expect(body.cells[0].drivers).toBe(6);
+    expect(body.cells[0].weighted_drivers).toBe(3.75);
+  });
+
+  it('does not reveal a cell with fewer than three distinct contributors', async () => {
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS movement_samples (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        participant_hash TEXT NOT NULL,
+        cell_id TEXT NOT NULL,
+        center_lat REAL NOT NULL,
+        center_lon REAL NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `).run();
+    await env.DB.prepare('DELETE FROM movement_samples').run();
+
+    for (let i = 0; i < 2; i++) {
+      await env.DB.prepare(
+        "INSERT INTO movement_samples (participant_hash, cell_id, center_lat, center_lon, created_at) VALUES (?, '41.005:28.975', 41.0075, 28.9775, datetime('now'))"
+      ).bind(`few-driver-${i}`).run();
+    }
+
+    const response = await worker.fetch(
+      new IncomingRequest('http://example.com/api/v1/heatmap?hours=24'),
+      env,
+      createExecutionContext(),
+    );
+    const body = await response.json() as { cells: unknown[] };
+    expect(body.cells).toHaveLength(0);
+  });
+
 });
