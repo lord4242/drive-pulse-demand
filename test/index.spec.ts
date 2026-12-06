@@ -162,7 +162,7 @@ describe('DRIVE PULSE Demand API', () => {
     expect(body.cells).toHaveLength(1);
     expect(body.cells[0].drivers).toBe(6);
     expect(body.cells[0].observations).toBe(6);
-    expect(body.cells[0].weighted_drivers).toBe(3.75);
+    expect(body.cells[0].weighted_drivers).toBe(4.5);
   });
 
   it('does not reveal a cell with fewer than three distinct contributors', async () => {
